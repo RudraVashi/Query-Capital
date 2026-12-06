@@ -1,0 +1,228 @@
+{% extends "base.html" %}
+{% block title %}Drift Advisor{% endblock %}
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-end mb-3 gap-2">
+  <div>
+    <h3 class="mb-0"><i class="bi bi-bullseye"></i> Portfolio Drift Detection &amp; Rebalancing Advisor</h3>
+    <div class="text-muted small">Compares each sector's actual weight with its target, flags sectors outside their drift band, and builds a concrete, tax-aware trade list.</div>
+  </div>
+  <form method="get" class="d-flex gap-2 no-print">
+    <select name="portfolio_id" class="form-select form-select-sm" onchange="this.form.submit()">
+      <option value="">Choose a portfolio…</option>
+      {% for o in overview %}<option value="{{ o.portfolio_id }}" {{ 'selected' if p and p.portfolio_id == o.portfolio_id }}>{{ o.portfolio_name }}</option>{% endfor %}
+    </select>
+  </form>
+</div>
+
+{% if not p %}
+  <div class="card mb-3">
+    <div class="card-header">Your portfolios ranked by drift</div>
+    <div class="table-responsive">
+    <table class="table table-sm table-hover mb-0 align-middle">
+      <thead><tr><th>Portfolio</th><th>Type</th><th class="num">Value</th><th class="num">Sectors flagged</th><th class="num">Largest drift</th><th class="num">Drift score</th><th></th></tr></thead>
+      <tbody>
+      {% for o in overview %}
+        <tr>
+          <td class="fw-semibold">{{ o.portfolio_name }}</td>
+          <td><span class="badge text-bg-light">{{ o.account_type }}</span></td>
+          <td class="num">{{ o.total_value|money }}</td>
+          <td class="num">{% if not o.has_targets %}<span class="text-muted">no targets</span>{% elif o.flagged %}<span class="badge status-OVERWEIGHT">{{ o.flagged }}</span>{% else %}<span class="badge status-ON_TARGET">0</span>{% endif %}</td>
+          <td class="num">{{ o.max_drift|pct }}</td>
+          <td class="num fw-semibold">{{ o.drift_score|pct }}</td>
+          <td class="text-end"><a class="btn btn-sm btn-primary" href="?portfolio_id={{ o.portfolio_id }}">Analyze</a></td>
+        </tr>
+      {% else %}
+        <tr><td colspan="7" class="text-muted text-center py-3">No portfolios.</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+    </div>
+  </div>
+  <div class="card"><div class="card-body small">
+    <b>Drift score</b> = Σ |actual% − target%| ÷ 2 — the share of the portfolio that would have to change hands to be perfectly on target.
+    0% means perfectly balanced.
+  </div></div>
+{% else %}
+
+<form method="get" class="card card-body mb-3 no-print">
+  <input type="hidden" name="portfolio_id" value="{{ p.portfolio_id }}">
+  <div class="row g-2 align-items-end">
+    <div class="col-md-7">
+      <label class="form-label small mb-1">Rebalancing strategy</label>
+      <div class="btn-group w-100" role="group">
+        <input type="radio" class="btn-check" name="mode" id="m-full" value="full" {{ 'checked' if mode == 'full' }} onchange="this.form.submit()">
+        <label class="btn btn-sm btn-outline-primary" for="m-full" title="Trade every sector back to its exact target">Full rebalance</label>
+        <input type="radio" class="btn-check" name="mode" id="m-thr" value="threshold" {{ 'checked' if mode == 'threshold' }} onchange="this.form.submit()">
+        <label class="btn btn-sm btn-outline-primary" for="m-thr" title="Only trade sectors outside their drift band (fewer trades)">Out-of-band only</label>
+        <input type="radio" class="btn-check" name="mode" id="m-cash" value="cash" {{ 'checked' if mode == 'cash' }} onchange="this.form.submit()">
+        <label class="btn btn-sm btn-outline-primary" for="m-cash" title="Invest new money into underweight sectors; never sell">Invest new cash (no sells)</label>
+      </div>
+    </div>
+    <div class="col-md-3">
+      <label class="form-label small mb-1">New cash to invest ($)</label>
+      <input name="cash" class="form-control form-control-sm" value="{{ '%.0f'|format(cash) if mode == 'cash' else '' }}" placeholder="5000" {{ '' if mode == 'cash' else 'disabled' }} id="cashInput">
+    </div>
+    <div class="col-md-2 d-flex gap-1">
+      <button class="btn btn-sm btn-primary flex-grow-1">Recalculate</button>
+      <a href="{{ url_for('edit_allocations', portfolio_id=p.portfolio_id) }}" class="btn btn-sm btn-outline-secondary" title="Edit targets"><i class="bi bi-sliders"></i></a>
+    </div>
+  </div>
+</form>
+
+{% if not has_targets %}
+  <div class="alert alert-warning">This portfolio has no target allocation yet.
+    <a href="{{ url_for('edit_allocations', portfolio_id=p.portfolio_id) }}" class="alert-link">Set targets</a> to enable drift detection.</div>
+{% else %}
+
+<div class="row g-3 mb-3">
+  <div class="col-6 col-lg"><div class="card h-100"><div class="card-body py-2">
+    <div class="stat-label">Portfolio value</div><div class="stat-value">{{ stats.total|money }}</div></div></div></div>
+  <div class="col-6 col-lg"><div class="card h-100"><div class="card-body py-2">
+    <div class="stat-label">Sectors out of band</div>
+    <div class="stat-value {{ 'loss' if stats.flagged else 'gain' }}">{{ stats.flagged }} <span class="fs-6 text-muted">of {{ rows|length }}</span></div></div></div></div>
+  <div class="col-6 col-lg"><div class="card h-100"><div class="card-body py-2">
+    <div class="stat-label">Drift score: now → after</div>
+    <div class="stat-value">{{ stats.drift_score|pct }} <span class="fs-6">→ <span class="gain">{{ stats.after_score|pct if stats.after_score is not none else '—' }}</span></span></div></div></div></div>
+  <div class="col-6 col-lg"><div class="card h-100"><div class="card-body py-2">
+    <div class="stat-label">Trades: sell / buy</div>
+    <div class="stat-value fs-5 pt-1"><span class="loss">{{ stats.sells|money }}</span> / <span class="gain">{{ stats.buys|money }}</span></div>
+    <div class="small text-muted">net cash {{ stats.net_cash|money }}</div></div></div></div>
+  <div class="col-6 col-lg"><div class="card h-100"><div class="card-body py-2">
+    <div class="stat-label">Est. realized gain (taxable)</div>
+    <div class="stat-value {{ 'loss' if stats.realized > 0 else 'gain' }}">{{ stats.realized|money }}</div></div></div></div>
+</div>
+
+{# scale for bars: largest of actual / target+band / projected #}
+{% set ns = namespace(scale=10) %}
+{% for r in rows %}
+  {% set hi = [r.actual_pct|float, (r.target_pct + r.threshold)|float, (after[r.sector].pct if r.sector in after else 0)|float]|max %}
+  {% if hi > ns.scale %}{% set ns.scale = hi %}{% endif %}
+{% endfor %}
+{% set scale = [ns.scale * 1.08, 100]|min %}
+
+<div class="card mb-3">
+  <div class="card-header d-flex justify-content-between flex-wrap gap-2">
+    <span>Actual vs. target by sector</span>
+    <span class="small fw-normal text-muted">
+      <span class="d-inline-block align-middle" style="width:14px;height:10px;background:rgba(25,135,84,.25)"></span> drift band &nbsp;
+      <span class="d-inline-block align-middle" style="width:2px;height:14px;background:#14213d"></span> target &nbsp;
+      <span class="d-inline-block align-middle rounded-circle" style="width:6px;height:6px;background:#14213d"></span> after rebalance
+    </span>
+  </div>
+  <div class="table-responsive">
+  <table class="table table-sm mb-0 align-middle">
+    <thead><tr><th>Sector</th><th style="min-width:260px">Allocation</th><th class="num">Actual</th><th class="num">Target</th>
+      <th class="num">Drift</th><th class="num">Band</th><th>Status</th><th class="num">Actual $</th><th class="num">Target $</th><th class="num">Planned move</th><th class="num">After</th></tr></thead>
+    <tbody>
+    {% for r in rows %}
+      {% set a = after.get(r.sector) %}
+      {% set lo = [(r.target_pct - r.threshold)|float, 0]|max %}
+      {% set hi = [(r.target_pct + r.threshold)|float, 100]|min %}
+      {% set cls = 'over' if r.status == 'OVERWEIGHT' else ('under' if r.status == 'UNDERWEIGHT' else 'ok') %}
+      {% set mv = plan.get(r.sector, 0) %}
+      <tr>
+        <td class="fw-semibold">{{ r.sector }}{% if not r.has_target %}<br><span class="badge text-bg-secondary fw-normal">no target</span>{% endif %}</td>
+        <td>
+          <div class="alloc-bar">
+            {% if r.has_target %}<div class="band" style="left: {{ lo / scale * 100 }}%; width: {{ (hi - lo) / scale * 100 }}%"></div>{% endif %}
+            <div class="fill {{ cls }}" style="width: {{ r.actual_pct|float / scale * 100 }}%"></div>
+            <div class="target" style="left: {{ r.target_pct|float / scale * 100 }}%"></div>
+            {% if a %}<div class="after" style="left: {{ a.pct / scale * 100 }}%"></div>{% endif %}
+          </div>
+        </td>
+        <td class="num">{{ r.actual_pct|pct }}</td>
+        <td class="num">{{ r.target_pct|pct }}</td>
+        <td class="num fw-semibold {{ 'loss' if r.status != 'ON TARGET' }}">{{ r.drift_pct|pct(true) }}</td>
+        <td class="num text-muted">±{{ r.threshold }}</td>
+        <td><span class="badge status-{{ r.status|replace(' ', '_') }}">{{ r.status }}</span></td>
+        <td class="num">{{ r.actual_value|money }}</td>
+        <td class="num">{{ r.target_value|money }}</td>
+        <td class="num fw-semibold {{ 'gain' if mv > 0 else ('loss' if mv < 0) }}">{% if mv|abs >= 1 %}{{ 'Buy ' if mv > 0 else 'Sell ' }}{{ mv|abs|money }}{% else %}<span class="text-muted">—</span>{% endif %}</td>
+        <td class="num">{% if a %}<span class="{{ 'gain' if a.ok else 'loss' }}">{{ a.pct|pct }}</span>{% endif %}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+</div>
+
+{% for n in notes %}<div class="alert alert-info py-2 small"><i class="bi bi-info-circle"></i> {{ n }}</div>{% endfor %}
+{% if unfilled %}<div class="alert alert-warning py-2 small">No instrument is available to buy for: {{ unfilled|join(', ') }}. Add an asset in that sector.</div>{% endif %}
+
+<div class="card mb-3">
+  <div class="card-header d-flex justify-content-between align-items-center">
+    <span>Suggested trades <span class="text-muted fw-normal small">({{ trades|length }})</span></span>
+    {% if trades %}
+    <form method="post" action="{{ url_for('execute_rebalance', portfolio_id=p.portfolio_id) }}" class="no-print"
+          onsubmit="return confirm('Record these {{ trades|length }} trades as transactions dated today? All of them are saved in one database transaction.')">
+      {% for t in trades %}
+        <input type="hidden" name="action" value="{{ t.action }}"><input type="hidden" name="asset_id" value="{{ t.asset_id }}">
+        <input type="hidden" name="units" value="{{ t.units }}"><input type="hidden" name="price" value="{{ t.price }}">
+      {% endfor %}
+      <button class="btn btn-sm btn-success"><i class="bi bi-lightning-charge"></i> Execute rebalance</button>
+      <button type="button" class="btn btn-sm btn-outline-secondary" onclick="window.print()"><i class="bi bi-printer"></i> Print</button>
+    </form>
+    {% endif %}
+  </div>
+  <div class="table-responsive">
+  <table class="table table-sm mb-0 align-middle">
+    <thead><tr><th>Action</th><th>Ticker</th><th>Name</th><th>Sector</th><th class="num">Units</th><th class="num">Price</th><th class="num">Value</th><th class="num">Position gain</th><th class="num">Realized gain</th><th>Why this asset</th></tr></thead>
+    <tbody>
+    {% for t in trades %}
+      <tr class="trade-{{ t.action }}">
+        <td><span class="badge {{ 'badge-sell' if t.action == 'SELL' else 'badge-buy' }}">{{ t.action }}</span></td>
+        <td class="fw-semibold">{{ t.ticker }}</td>
+        <td class="small">{{ t.asset_name }}</td>
+        <td class="small">{{ t.sector }}</td>
+        <td class="num">{{ t.units|qty }}</td>
+        <td class="num">{{ t.price|money }}</td>
+        <td class="num fw-semibold">{{ t.value|money }}</td>
+        <td class="num {{ 'gain' if t.gain_pct and t.gain_pct > 0 else 'loss' }}">{{ t.gain_pct|pct(true) if t.gain_pct is not none else '' }}</td>
+        <td class="num">{% if t.action == 'SELL' %}<span class="{{ 'loss' if t.realized_gain > 0 else 'gain' }}">{{ t.realized_gain|money }}</span>{% endif %}</td>
+        <td class="small text-muted">{{ t.why }}</td>
+      </tr>
+    {% else %}
+      <tr><td colspan="10" class="text-center text-muted py-3">
+        {% if stats.flagged == 0 and mode != 'cash' %}<i class="bi bi-check-circle gain"></i> Every sector is within its band — no trades needed.{% else %}No trades.{% endif %}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+</div>
+
+<div class="card no-print">
+  <div class="card-header"><a data-bs-toggle="collapse" href="#howItWorks" class="text-decoration-none"><i class="bi bi-code-square"></i> How it works (SQL + algorithm)</a></div>
+  <div class="collapse" id="howItWorks"><div class="card-body small">
+    <ol>
+      <li><b>Actual allocation</b> — the view <code>v_sector_allocation</code> joins Holdings ⋈ Assets, values each position at
+        <code>quantity × current_price</code>, aggregates with <code>GROUP BY portfolio_id, sector</code>, and divides by the
+        portfolio total computed with the window function <code>SUM(...) OVER (PARTITION BY portfolio_id)</code>.</li>
+      <li><b>Target comparison</b> — a <code>FULL OUTER JOIN</code> with TargetAllocations keeps sectors that are held without a
+        target (treated as 0%) and targeted sectors with no holdings (0% actual). A <code>CASE</code> expression classifies each
+        sector as OVERWEIGHT / UNDERWEIGHT / ON TARGET against its own drift threshold.</li>
+      <li><b>Sector dollar plan</b> — <i>Full</i>: move every sector to target. <i>Out-of-band</i>: only flagged sectors, scaled so
+        sells fund buys. <i>New cash</i>: no sells; cash goes to sectors in proportion to their shortfall versus the
+        post-contribution target.</li>
+      <li><b>Instrument selection</b> — a ranked candidate query (<code>ROW_NUMBER() OVER (PARTITION BY sector …)</code>) prefers
+        assets already held, then the owner's <b>watchlist</b>, then a sector fund. Sells are <b>tax-aware</b>: positions are
+        sold lowest-gain-first (losses are harvested first), minimizing realized capital gains.</li>
+      <li><b>Projection</b> — trades are rounded to whole shares (crypto to 4 dp) and the resulting allocation is re-computed to
+        show the "after" drift. <i>Execute</i> inserts all trades in one database transaction; the ledger trigger
+        updates holdings, and an oversell rolls the whole rebalance back.</li>
+    </ol>
+    <div class="row g-2">
+      <div class="col-lg-5"><div class="fw-semibold mb-1">Drift query</div><pre class="sql">{{ drift_sql }}</pre></div>
+      <div class="col-lg-7"><div class="fw-semibold mb-1">Candidate-instrument query</div><pre class="sql">{{ candidates_sql }}</pre></div>
+    </div>
+  </div></div>
+</div>
+{% endif %}
+{% endif %}
+{% endblock %}
+{% block scripts %}
+<script>
+  document.querySelectorAll('input[name=mode]').forEach(r => r.addEventListener('change', () => {
+    const c = document.getElementById('cashInput'); if (c) c.disabled = r.value !== 'cash';
+  }));
+</script>
+{% endblock %}

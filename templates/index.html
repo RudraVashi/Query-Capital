@@ -1,0 +1,100 @@
+{% extends "base.html" %}
+{% block title %}Dashboard{% endblock %}
+{% block content %}
+{% if not me %}
+  <div class="text-center py-5">
+    <h2>Welcome to QueryCapital</h2>
+    <p class="text-muted">There are no users yet. Run <code>python seed.py</code> or <a href="{{ url_for('users') }}">create a user</a>.</p>
+  </div>
+{% else %}
+<div class="d-flex justify-content-between align-items-end mb-3">
+  <div>
+    <h3 class="mb-0">Hello, {{ me.username }}</h3>
+    <div class="text-muted small">Overview of all your portfolios at current prices</div>
+  </div>
+  <a href="{{ url_for('portfolios') }}" class="btn btn-primary btn-sm"><i class="bi bi-plus-lg"></i> New portfolio</a>
+</div>
+
+<div class="row g-3 mb-4">
+  <div class="col-md-3"><div class="card"><div class="card-body">
+    <div class="stat-label">Total market value</div>
+    <div class="stat-value">{{ totals.value|money }}</div>
+  </div></div></div>
+  <div class="col-md-3"><div class="card"><div class="card-body">
+    <div class="stat-label">Cost basis</div>
+    <div class="stat-value">{{ totals.cost|money }}</div>
+  </div></div></div>
+  <div class="col-md-3"><div class="card"><div class="card-body">
+    <div class="stat-label">Unrealized gain / loss</div>
+    <div class="stat-value {{ 'gain' if totals.gain >= 0 else 'loss' }}">{{ totals.gain|money }}
+      <span class="fs-6">({{ totals.gain_pct|pct(true) }})</span></div>
+  </div></div></div>
+  <div class="col-md-3"><div class="card"><div class="card-body">
+    <div class="stat-label">Dividends this year · Watchlist</div>
+    <div class="stat-value">{{ totals.income|money }} <span class="fs-6 text-muted">· {{ watch_count }} assets</span></div>
+  </div></div></div>
+</div>
+
+<div class="row g-3">
+  <div class="col-lg-8">
+    <div class="card mb-3">
+      <div class="card-header">Portfolios</div>
+      <div class="table-responsive">
+      <table class="table table-hover table-sm mb-0">
+        <thead><tr><th>Portfolio</th><th>Type</th><th class="num">Holdings</th><th class="num">Value</th>
+          <th class="num">Gain / loss</th><th>Drift status</th><th></th></tr></thead>
+        <tbody>
+        {% for p in portfolios %}
+          <tr>
+            <td><a href="{{ url_for('portfolio_detail', portfolio_id=p.portfolio_id) }}" class="fw-semibold text-decoration-none">{{ p.portfolio_name }}</a></td>
+            <td><span class="badge text-bg-light">{{ p.account_type }}</span></td>
+            <td class="num">{{ p.n_holdings }}</td>
+            <td class="num">{{ p.market_value|money }}</td>
+            <td class="num {{ 'gain' if p.gain >= 0 else 'loss' }}">{{ p.gain|money }}</td>
+            <td>
+              {% if p.flagged %}<span class="badge status-OVERWEIGHT"><i class="bi bi-exclamation-triangle"></i> {{ p.flagged }} sector{{ 's' if p.flagged != 1 }} out of band</span>
+              {% else %}<span class="badge status-ON_TARGET"><i class="bi bi-check2"></i> balanced</span>{% endif %}
+            </td>
+            <td class="text-end"><a class="btn btn-outline-primary btn-sm" href="{{ url_for('drift', portfolio_id=p.portfolio_id) }}">Analyze drift</a></td>
+          </tr>
+        {% else %}
+          <tr><td colspan="7" class="text-muted text-center py-3">No portfolios yet.</td></tr>
+        {% endfor %}
+        </tbody>
+      </table>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-header d-flex justify-content-between">Recent activity <a href="{{ url_for('transactions') }}" class="small">All transactions →</a></div>
+      <div class="table-responsive">
+      <table class="table table-sm mb-0">
+        <thead><tr><th>Date</th><th>Type</th><th>Asset</th><th>Portfolio</th><th class="num">Qty</th><th class="num">Price</th></tr></thead>
+        <tbody>
+        {% for t in recent %}
+          <tr><td>{{ t.transaction_date }}</td>
+              <td><span class="badge badge-type badge-{{ t.transaction_type }}">{{ t.transaction_type }}</span></td>
+              <td class="fw-semibold">{{ t.ticker }}</td><td>{{ t.portfolio_name }}</td>
+              <td class="num">{{ t.quantity|qty }}</td><td class="num">{{ t.price_per_unit|money }}</td></tr>
+        {% endfor %}
+        </tbody>
+      </table>
+      </div>
+    </div>
+  </div>
+
+  <div class="col-lg-4">
+    <div class="card">
+      <div class="card-header">Sector exposure (all portfolios)</div>
+      <div class="card-body">
+        {% for s in sectors %}
+          <div class="d-flex justify-content-between small"><span>{{ s.sector }}</span><span class="num">{{ s.pct|pct }} · {{ s.value|money }}</span></div>
+          <div class="mb-2 bg-light rounded"><div class="sector-bar" style="width: {{ s.pct }}%"></div></div>
+        {% else %}<div class="text-muted small">No holdings yet.</div>
+        {% endfor %}
+      </div>
+    </div>
+  </div>
+</div>
+{% endif %}
+{% endblock %}

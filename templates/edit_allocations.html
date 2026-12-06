@@ -1,0 +1,77 @@
+{% extends "base.html" %}
+{% block title %}Targets · {{ p.portfolio_name }}{% endblock %}
+{% block content %}
+<div class="small text-muted"><a href="{{ url_for('portfolio_detail', portfolio_id=p.portfolio_id) }}">{{ p.portfolio_name }}</a> / target allocation</div>
+<h3>Target sector allocation</h3>
+<div class="row g-3">
+  <div class="col-lg-8">
+    <form method="post" class="card">
+      <div class="table-responsive">
+      <table class="table table-sm mb-0 align-middle" id="allocTable">
+        <thead><tr><th>Sector</th><th class="num">Actual now</th><th style="width:150px">Target %</th><th style="width:150px">Drift band ± pts</th><th class="text-center">Remove</th></tr></thead>
+        <tbody>
+        {% for r in rows %}
+          <tr>
+            <td class="fw-semibold">{{ r.sector }}<input type="hidden" name="allocation_id" value="{{ r.allocation_id }}"></td>
+            <td class="num text-muted">{{ r.actual_pct|pct }}</td>
+            <td><input name="target_{{ r.allocation_id }}" value="{{ r.target_percentage }}" class="form-control form-control-sm target-input" required></td>
+            <td><input name="threshold_{{ r.allocation_id }}" value="{{ r.drift_threshold }}" class="form-control form-control-sm" required></td>
+            <td class="text-center"><input type="checkbox" class="form-check-input remove-box" name="remove_{{ r.allocation_id }}" value="1"></td>
+          </tr>
+        {% endfor %}
+        {% for i in range(3) %}
+          <tr class="table-light">
+            <td><input name="new_sector" list="sectorList" class="form-control form-control-sm" placeholder="+ add sector"></td>
+            <td></td>
+            <td><input name="new_target" class="form-control form-control-sm target-input" placeholder="%"></td>
+            <td><input name="new_threshold" class="form-control form-control-sm" placeholder="5.00"></td>
+            <td></td>
+          </tr>
+        {% endfor %}
+        </tbody>
+        <tfoot><tr class="fw-semibold"><td>Total</td><td></td><td><span id="total">—</span>%</td><td colspan="2" id="totalMsg" class="small"></td></tr></tfoot>
+      </table>
+      </div>
+      <datalist id="sectorList">{% for s in sectors %}<option value="{{ s }}">{% endfor %}</datalist>
+      <div class="card-body d-flex gap-2">
+        <button class="btn btn-primary">Save targets</button>
+        <a class="btn btn-outline-secondary" href="{{ url_for('drift', portfolio_id=p.portfolio_id) }}">Cancel</a>
+      </div>
+    </form>
+  </div>
+  <div class="col-lg-4">
+    <div class="card mb-3"><div class="card-body small">
+      <p class="mb-2"><b>How this is saved.</b> Every edited row is an <code>UPDATE</code>, removed rows are <code>DELETE</code>d
+        and new rows <code>INSERT</code>ed — all inside a single database transaction. Before committing, the server runs
+        <code>SELECT SUM(target_percentage)</code>; if the total is not 100% the whole transaction is rolled back.</p>
+      <p class="mb-0"><b>Drift band:</b> a sector is flagged when |actual % − target %| exceeds this many percentage points.</p>
+    </div></div>
+    {% if untargeted %}
+    <div class="card"><div class="card-header small">Held but without a target</div>
+      <ul class="list-group list-group-flush small">
+        {% for u in untargeted %}<li class="list-group-item d-flex justify-content-between"><span>{{ u.sector }}</span><span>{{ u.actual_pct|pct }}</span></li>{% endfor %}
+      </ul>
+      <div class="card-body small text-muted pt-2">These count as 0% targets, so the advisor treats them as fully overweight.</div>
+    </div>
+    {% endif %}
+  </div>
+</div>
+{% endblock %}
+{% block scripts %}
+<script>
+  function recalc() {
+    let total = 0;
+    document.querySelectorAll('#allocTable tbody tr').forEach(tr => {
+      const box = tr.querySelector('.remove-box'), inp = tr.querySelector('.target-input');
+      if (inp && !(box && box.checked)) total += parseFloat(inp.value) || 0;
+    });
+    document.getElementById('total').textContent = total.toFixed(2);
+    const msg = document.getElementById('totalMsg');
+    const ok = Math.abs(total - 100) < 0.005;
+    msg.textContent = ok ? '✓ adds up to 100%' : (total < 100 ? `${(100 - total).toFixed(2)}% unallocated` : `${(total - 100).toFixed(2)}% over`);
+    msg.className = 'small ' + (ok ? 'gain' : 'loss');
+  }
+  document.querySelectorAll('.target-input, .remove-box').forEach(el => el.addEventListener('input', recalc));
+  recalc();
+</script>
+{% endblock %}

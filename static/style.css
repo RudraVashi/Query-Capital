@@ -1,0 +1,57 @@
+/* QueryCapital — small additions on top of Bootstrap 5 */
+:root {
+  --qc-navy: #14213d;
+  --qc-accent: #2a6fdb;
+  --qc-gain: #198754;
+  --qc-loss: #c0392b;
+}
+
+body { background: #f5f7fb; }
+
+.qc-nav { background: var(--qc-navy); }
+.qc-nav .nav-link.active { color: #fff !important; border-bottom: 2px solid #8fb6ff; }
+
+.card { border: 0; box-shadow: 0 1px 3px rgba(20, 33, 61, .08); }
+.card-header { background: #fff; font-weight: 600; }
+
+.stat-label { font-size: .75rem; text-transform: uppercase; letter-spacing: .04em; color: #6c757d; }
+.stat-value { font-size: 1.6rem; font-weight: 600; font-variant-numeric: tabular-nums; }
+
+.num, td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.gain { color: var(--qc-gain); }
+.loss { color: var(--qc-loss); }
+
+.table thead th { font-size: .78rem; text-transform: uppercase; letter-spacing: .03em; color: #6c757d; white-space: nowrap; }
+.table-sm td { vertical-align: middle; }
+
+.badge-type { font-weight: 500; }
+.badge-buy { background: #e7f1ff; color: #0b5ed7; }
+.badge-sell { background: #fdecea; color: #b02a37; }
+.badge-dividend { background: #e8f6ee; color: #146c43; }
+
+.status-OVERWEIGHT { background: #fdecea; color: #b02a37; }
+.status-UNDERWEIGHT { background: #fff4e0; color: #9a5b00; }
+.status-ON\ TARGET, .status-ON_TARGET { background: #e8f6ee; color: #146c43; }
+
+/* Actual-vs-target bar: filled bar = actual, black tick = target, shaded zone = drift band */
+.alloc-bar { position: relative; height: 22px; background: #eef1f6; border-radius: 4px; overflow: visible; }
+.alloc-bar .band { position: absolute; top: 0; bottom: 0; background: rgba(25, 135, 84, .14); }
+.alloc-bar .fill { position: absolute; top: 4px; bottom: 4px; left: 0; border-radius: 3px; }
+.alloc-bar .fill.ok { background: #5aa9e6; }
+.alloc-bar .fill.over { background: #e4606d; }
+.alloc-bar .fill.under { background: #f0ad4e; }
+.alloc-bar .target { position: absolute; top: -3px; bottom: -3px; width: 2px; background: #14213d; }
+.alloc-bar .after { position: absolute; top: 9px; height: 4px; width: 4px; border-radius: 50%; background: #14213d; margin-left: -2px; }
+
+.sector-bar { height: 8px; border-radius: 4px; background: var(--qc-accent); }
+
+pre.sql { background: #0f1729; color: #d6e2ff; padding: .9rem 1rem; border-radius: 6px; font-size: .8rem; margin: 0; white-space: pre; overflow-x: auto; }
+
+.trade-SELL { border-left: 3px solid var(--qc-loss); }
+.trade-BUY { border-left: 3px solid var(--qc-gain); }
+
+@media print {
+  .qc-nav, footer, form, .btn, .no-print { display: none !important; }
+  body { background: #fff; }
+  .card { box-shadow: none; }
+}

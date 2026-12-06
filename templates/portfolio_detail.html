@@ -1,0 +1,133 @@
+{% extends "base.html" %}
+{% block title %}{{ p.portfolio_name }}{% endblock %}
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-end mb-3 gap-2">
+  <div>
+    <div class="small text-muted"><a href="{{ url_for('portfolios') }}">Portfolios</a> / {{ p.username }}</div>
+    <h3 class="mb-0">{{ p.portfolio_name }} <span class="badge text-bg-light fs-6 align-middle">{{ p.account_type }}</span></h3>
+  </div>
+  <div class="d-flex gap-2 no-print">
+    <button class="btn btn-sm btn-outline-secondary" data-bs-toggle="collapse" data-bs-target="#renameBox"><i class="bi bi-pencil"></i> Rename</button>
+    <a class="btn btn-sm btn-outline-secondary" href="{{ url_for('transactions', portfolio_id=p.portfolio_id) }}"><i class="bi bi-list-ul"></i> Transactions</a>
+    <a class="btn btn-sm btn-outline-secondary" href="{{ url_for('edit_allocations', portfolio_id=p.portfolio_id) }}"><i class="bi bi-sliders"></i> Targets</a>
+    <a class="btn btn-sm btn-primary" href="{{ url_for('drift', portfolio_id=p.portfolio_id) }}"><i class="bi bi-bullseye"></i> Drift advisor</a>
+  </div>
+</div>
+
+<div class="collapse mb-3" id="renameBox">
+  <form method="post" action="{{ url_for('edit_portfolio', portfolio_id=p.portfolio_id) }}" class="card card-body d-flex flex-row gap-2 align-items-end">
+    <div class="flex-grow-1"><label class="form-label small">Name</label><input name="portfolio_name" class="form-control form-control-sm" value="{{ p.portfolio_name }}" required></div>
+    <div><label class="form-label small">Account type</label>
+      <select name="account_type" class="form-select form-select-sm">{% for t in account_types %}<option {{ 'selected' if t == p.account_type }}>{{ t }}</option>{% endfor %}</select></div>
+    <button class="btn btn-sm btn-primary">Save</button>
+  </form>
+</div>
+
+{% set gain_pct = (summary.gain / summary.cost * 100) if summary.cost else 0 %}
+<div class="row g-3 mb-3">
+  <div class="col-6 col-md-3"><div class="card"><div class="card-body py-2">
+    <div class="stat-label">Market value</div><div class="stat-value">{{ summary.value|money }}</div></div></div></div>
+  <div class="col-6 col-md-3"><div class="card"><div class="card-body py-2">
+    <div class="stat-label">Unrealized gain</div>
+    <div class="stat-value {{ 'gain' if summary.gain >= 0 else 'loss' }}">{{ summary.gain|money }} <span class="fs-6">({{ gain_pct|pct(true) }})</span></div></div></div></div>
+  <div class="col-6 col-md-3"><div class="card"><div class="card-body py-2">
+    <div class="stat-label">Bought / Sold (lifetime)</div><div class="stat-value fs-5 pt-1">{{ realized.invested|money }} / {{ realized.proceeds|money }}</div></div></div></div>
+  <div class="col-6 col-md-3"><div class="card"><div class="card-body py-2">
+    <div class="stat-label">Dividends received</div><div class="stat-value gain">{{ realized.dividends|money }}</div></div></div></div>
+</div>
+
+<div class="row g-3">
+  <div class="col-xl-9">
+    <div class="card">
+      <div class="card-header d-flex justify-content-between align-items-center">
+        <span>Holdings <span class="text-muted fw-normal small">— Portfolios ⋈ Holdings ⋈ Assets</span></span>
+        <div class="d-flex gap-2 align-items-center no-print">
+          <span class="small text-muted">Sort:</span>
+          {% for key, label in [('value','Value'),('gain','Gain $'),('gain_pct','Gain %'),('ticker','Ticker'),('sector','Sector')] %}
+            <a href="?sort={{ key }}" class="btn btn-sm {{ 'btn-dark' if sort == key else 'btn-outline-secondary' }}">{{ label }}</a>
+          {% endfor %}
+        </div>
+      </div>
+      <div class="table-responsive">
+      <table class="table table-sm table-hover mb-0">
+        <thead><tr><th>Ticker</th><th>Name</th><th>Sector</th><th>Type</th><th class="num">Qty</th><th class="num">Avg cost</th>
+          <th class="num">Price</th><th class="num">Cost basis</th><th class="num">Value</th><th class="num">Gain / loss</th><th class="num">Weight</th><th></th></tr></thead>
+        <tbody>
+        {% for h in holdings %}
+          <tr>
+            <td class="fw-semibold">{{ h.ticker }}</td>
+            <td class="small">{{ h.asset_name }}</td>
+            <td class="small">{{ h.sector }}</td>
+            <td><span class="badge text-bg-light">{{ h.asset_type }}</span></td>
+            <td class="num">{{ h.quantity|qty }}</td>
+            <td class="num">{{ h.avg_cost_basis|money }}</td>
+            <td class="num">{{ h.current_price|money }}</td>
+            <td class="num">{{ h.cost_value|money }}</td>
+            <td class="num fw-semibold">{{ h.market_value|money }}</td>
+            <td class="num {{ 'gain' if h.unrealized_gain >= 0 else 'loss' }}">{{ h.unrealized_gain|money }}<br><span class="small">{{ h.gain_pct|pct(true) }}</span></td>
+            <td class="num">{{ h.weight_pct|pct }}</td>
+            <td class="text-end no-print"><a href="{{ url_for('edit_holding', holding_id=h.holding_id) }}" class="btn btn-sm btn-outline-secondary" title="Modify holding"><i class="bi bi-pencil"></i></a></td>
+          </tr>
+        {% else %}
+          <tr><td colspan="12" class="text-center text-muted py-4">No holdings yet. Add one on the right or record a buy transaction.</td></tr>
+        {% endfor %}
+        </tbody>
+        {% if holdings %}
+        <tfoot><tr class="fw-semibold"><td colspan="7">Total ({{ holdings|length }} positions)</td>
+          <td class="num">{{ summary.cost|money }}</td><td class="num">{{ summary.value|money }}</td>
+          <td class="num {{ 'gain' if summary.gain >= 0 else 'loss' }}">{{ summary.gain|money }}</td><td class="num">100%</td><td></td></tr></tfoot>
+        {% endif %}
+      </table>
+      </div>
+    </div>
+  </div>
+
+  <div class="col-xl-3">
+    <div class="card mb-3 no-print">
+      <div class="card-header"><i class="bi bi-plus-circle"></i> Add holding</div>
+      <div class="card-body">
+        <form method="post" action="{{ url_for('add_holding', portfolio_id=p.portfolio_id) }}">
+          <select name="asset_id" class="form-select form-select-sm mb-2" required>
+            <option value="">Choose asset…</option>
+            {% for a in assets %}<option value="{{ a.asset_id }}" data-price="{{ a.current_price }}">{{ a.ticker }} — {{ a.asset_name }}</option>{% endfor %}
+          </select>
+          <div class="row g-2 mb-2">
+            <div class="col"><input name="quantity" class="form-control form-control-sm" placeholder="Quantity" required></div>
+            <div class="col"><input name="price_per_unit" class="form-control form-control-sm" placeholder="Cost / unit" required></div>
+          </div>
+          <input type="date" name="transaction_date" class="form-control form-control-sm mb-2" value="{{ today }}">
+          <button class="btn btn-sm btn-primary w-100">Add</button>
+          <div class="form-text">Holdings are derived from the ledger, so this records an opening <b>buy</b>; a database trigger then creates/updates the holding.</div>
+        </form>
+      </div>
+    </div>
+
+    <div class="card mb-3">
+      <div class="card-header">Sector allocation</div>
+      <div class="card-body small">
+        {% for s in sectors if s.actual_value > 0 %}
+          <div class="d-flex justify-content-between"><span>{{ s.sector }}</span>
+            <span class="num">{{ s.actual_pct|pct }} <span class="text-muted">/ {{ s.target_pct|pct }}</span></span></div>
+          <div class="mb-2 bg-light rounded"><div class="sector-bar" style="width: {{ s.actual_pct }}%"></div></div>
+        {% endfor %}
+        <div class="text-muted">actual / target</div>
+      </div>
+    </div>
+
+    <form method="post" action="{{ url_for('reconcile_portfolio', portfolio_id=p.portfolio_id) }}" class="no-print">
+      <button class="btn btn-sm btn-outline-secondary w-100" title="Replay every transaction and rebuild holdings">
+        <i class="bi bi-arrow-repeat"></i> Rebuild holdings from ledger</button>
+    </form>
+  </div>
+</div>
+{% endblock %}
+{% block scripts %}
+<script>
+  // Pre-fill the cost field with the asset's current price
+  document.querySelector('select[name=asset_id]')?.addEventListener('change', e => {
+    const opt = e.target.selectedOptions[0];
+    const price = document.querySelector('input[name=price_per_unit]');
+    if (opt && opt.dataset.price && !price.value) price.value = opt.dataset.price;
+  });
+</script>
+{% endblock %}

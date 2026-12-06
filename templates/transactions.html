@@ -1,0 +1,113 @@
+{% extends "base.html" %}
+{% block title %}Transactions{% endblock %}
+{% macro txn_form(action, t=None, submit='Record transaction') %}
+<form method="post" action="{{ action }}">
+  <div class="mb-2"><label class="form-label small">Portfolio</label>
+    <select name="portfolio_id" class="form-select form-select-sm" required>
+      {% for p in portfolios %}<option value="{{ p.portfolio_id }}" {{ 'selected' if (t and t.portfolio_id == p.portfolio_id) or (not t and f.get('portfolio_id')|string == p.portfolio_id|string) }}>{{ p.portfolio_name }}</option>{% endfor %}
+    </select></div>
+  <div class="mb-2"><label class="form-label small">Asset</label>
+    <select name="asset_id" class="form-select form-select-sm" required>
+      <option value="">Choose…</option>
+      {% for a in assets %}<option value="{{ a.asset_id }}" data-price="{{ a.current_price }}" {{ 'selected' if t and t.asset_id == a.asset_id }}>{{ a.ticker }} — {{ a.asset_name }}</option>{% endfor %}
+    </select></div>
+  <div class="mb-2"><label class="form-label small">Type</label>
+    <div class="btn-group w-100" role="group">
+      {% for ty in txn_types %}
+        <input type="radio" class="btn-check" name="transaction_type" id="ty-{{ ty }}" value="{{ ty }}" {{ 'checked' if (t and t.transaction_type == ty) or (not t and loop.first) }}>
+        <label class="btn btn-sm btn-outline-primary" for="ty-{{ ty }}">{{ ty }}</label>
+      {% endfor %}
+    </div></div>
+  <div class="row g-2 mb-2">
+    <div class="col"><label class="form-label small">Quantity</label><input name="quantity" class="form-control form-control-sm" value="{{ t.quantity if t }}" required></div>
+    <div class="col"><label class="form-label small">Price / unit</label><input name="price_per_unit" class="form-control form-control-sm" value="{{ t.price_per_unit if t }}" required></div>
+  </div>
+  <div class="mb-2"><label class="form-label small">Date</label><input type="date" name="transaction_date" class="form-control form-control-sm" value="{{ t.transaction_date if t else today }}" required></div>
+  <button class="btn btn-primary btn-sm w-100">{{ submit }}</button>
+  <div class="form-text">For a dividend: quantity = shares paid on, price = dividend per share. Sells larger than the position are rejected by the database.</div>
+</form>
+{% endmacro %}
+
+{% block content %}
+{% if edit %}
+<div class="row justify-content-center"><div class="col-md-5">
+  <h3>Edit transaction #{{ edit.transaction_id }}</h3>
+  <div class="card"><div class="card-body">
+    {{ txn_form(url_for('edit_transaction', transaction_id=edit.transaction_id), edit, 'Save changes') }}
+    <a href="{{ url_for('transactions') }}" class="btn btn-link btn-sm mt-2">Cancel</a>
+  </div></div>
+</div></div>
+{% else %}
+<h3>Transaction history</h3>
+<div class="row g-3">
+  <div class="col-xl-9">
+    <form class="card card-body mb-3 no-print" method="get">
+      <div class="row g-2 align-items-end">
+        <div class="col-md-3"><label class="form-label small">Portfolio</label>
+          <select name="portfolio_id" class="form-select form-select-sm"><option value="">All portfolios</option>
+            {% for p in portfolios %}<option value="{{ p.portfolio_id }}" {{ 'selected' if f.get('portfolio_id')|string == p.portfolio_id|string }}>{{ p.portfolio_name }}</option>{% endfor %}
+          </select></div>
+        <div class="col-md-2"><label class="form-label small">Type</label>
+          <select name="type" class="form-select form-select-sm"><option value="">All types</option>
+            {% for ty in txn_types %}<option {{ 'selected' if f.get('type') == ty }}>{{ ty }}</option>{% endfor %}</select></div>
+        <div class="col-md-2"><label class="form-label small">From</label><input type="date" name="date_from" value="{{ f.get('date_from', '') }}" class="form-control form-control-sm"></div>
+        <div class="col-md-2"><label class="form-label small">To</label><input type="date" name="date_to" value="{{ f.get('date_to', '') }}" class="form-control form-control-sm"></div>
+        <div class="col-md-1"><label class="form-label small">Ticker</label><input name="ticker" value="{{ f.get('ticker', '') }}" class="form-control form-control-sm" placeholder="AAPL"></div>
+        <div class="col-md-2 d-flex gap-1"><button class="btn btn-sm btn-primary flex-grow-1"><i class="bi bi-funnel"></i> Filter</button>
+          <a href="{{ url_for('transactions') }}" class="btn btn-sm btn-outline-secondary">Reset</a></div>
+      </div>
+    </form>
+
+    <div class="d-flex gap-3 small mb-2">
+      <span><b>{{ rows|length }}</b> transactions{{ ' (showing first 500)' if rows|length == 500 }}</span>
+      <span class="text-primary">Bought {{ totals.buy|money }}</span>
+      <span class="loss">Sold {{ totals.sell|money }}</span>
+      <span class="gain">Dividends {{ totals.dividend|money }}</span>
+    </div>
+    <div class="card">
+      <div class="table-responsive">
+      <table class="table table-sm table-hover mb-0">
+        <thead><tr><th>#</th><th>Date</th><th>Type</th><th>Ticker</th><th>Asset</th><th>Portfolio</th><th class="num">Qty</th><th class="num">Price</th><th class="num">Amount</th><th></th></tr></thead>
+        <tbody>
+        {% for t in rows %}
+          <tr>
+            <td class="text-muted small">{{ t.transaction_id }}</td>
+            <td>{{ t.transaction_date }}</td>
+            <td><span class="badge badge-type badge-{{ t.transaction_type }}">{{ t.transaction_type }}</span></td>
+            <td class="fw-semibold">{{ t.ticker }}</td>
+            <td class="small">{{ t.asset_name }}</td>
+            <td class="small"><a href="{{ url_for('portfolio_detail', portfolio_id=t.portfolio_id) }}">{{ t.portfolio_name }}</a></td>
+            <td class="num">{{ t.quantity|qty }}</td>
+            <td class="num">{{ t.price_per_unit|money }}</td>
+            <td class="num">{{ t.amount|money }}</td>
+            <td class="text-end text-nowrap no-print">
+              <a class="btn btn-sm btn-outline-secondary py-0" href="{{ url_for('edit_transaction', transaction_id=t.transaction_id) }}"><i class="bi bi-pencil"></i></a>
+              <form method="post" action="{{ url_for('delete_transaction', transaction_id=t.transaction_id) }}" class="d-inline" onsubmit="return confirm('Delete this transaction? The holding will be recalculated.')">
+                <button class="btn btn-sm btn-outline-danger py-0"><i class="bi bi-trash"></i></button></form>
+            </td>
+          </tr>
+        {% else %}
+          <tr><td colspan="10" class="text-center text-muted py-4">No transactions match these filters.</td></tr>
+        {% endfor %}
+        </tbody>
+      </table>
+      </div>
+    </div>
+  </div>
+  <div class="col-xl-3 no-print">
+    <div class="card"><div class="card-header"><i class="bi bi-plus-circle"></i> Record a transaction</div>
+      <div class="card-body">{{ txn_form(url_for('create_transaction')) }}</div></div>
+  </div>
+</div>
+{% endif %}
+{% endblock %}
+{% block scripts %}
+<script>
+  document.querySelectorAll('select[name=asset_id]').forEach(sel => sel.addEventListener('change', e => {
+    const opt = e.target.selectedOptions[0], form = e.target.form;
+    const price = form.querySelector('input[name=price_per_unit]');
+    const type = form.querySelector('input[name=transaction_type]:checked');
+    if (opt && opt.dataset.price && !price.value && type && type.value !== 'dividend') price.value = opt.dataset.price;
+  }));
+</script>
+{% endblock %}

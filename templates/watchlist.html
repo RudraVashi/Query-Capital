@@ -1,0 +1,48 @@
+{% extends "base.html" %}
+{% block title %}Watchlist{% endblock %}
+{% block content %}
+<h3>{{ me.username if me }}'s watchlist</h3>
+<div class="row g-3">
+  <div class="col-lg-9">
+    <div class="card">
+      <div class="table-responsive">
+      <table class="table table-sm table-hover mb-0 align-middle">
+        <thead><tr><th>Ticker</th><th>Name</th><th>Sector</th><th>Type</th><th class="num">Price</th><th>Already held in</th><th>Added</th><th></th></tr></thead>
+        <tbody>
+        {% for w in rows %}
+          <tr>
+            <td class="fw-semibold">{{ w.ticker }}</td>
+            <td class="small">{{ w.asset_name }}</td>
+            <td class="small">{{ w.sector }}</td>
+            <td><span class="badge text-bg-light">{{ w.asset_type }}</span></td>
+            <td class="num">{{ w.current_price|money }}</td>
+            <td class="small">{% if w.held_in %}<i class="bi bi-check-circle text-success"></i> {{ w.held_in }}{% else %}<span class="text-muted">not held</span>{% endif %}</td>
+            <td class="small text-muted">{{ w.added_at.strftime('%Y-%m-%d') }}</td>
+            <td class="text-end">
+              <form method="post" action="{{ url_for('delete_watch', watchlist_id=w.watchlist_id) }}">
+                <button class="btn btn-sm btn-outline-danger" title="Remove"><i class="bi bi-x-lg"></i></button></form>
+            </td>
+          </tr>
+        {% else %}
+          <tr><td colspan="8" class="text-center text-muted py-4">Your watchlist is empty.</td></tr>
+        {% endfor %}
+        </tbody>
+      </table>
+      </div>
+    </div>
+    <p class="small text-muted mt-2"><i class="bi bi-lightbulb"></i> The Drift Advisor uses your watchlist: when a sector is underweight and you hold nothing in it, it suggests buying your watchlisted ideas first.</p>
+  </div>
+  <div class="col-lg-3">
+    <div class="card"><div class="card-header"><i class="bi bi-plus-circle"></i> Watch an asset</div>
+      <div class="card-body">
+        <form method="post" action="{{ url_for('add_watch') }}">
+          <select name="asset_id" class="form-select form-select-sm mb-2" required>
+            <option value="">Choose…</option>
+            {% for a in available %}<option value="{{ a.asset_id }}">{{ a.ticker }} — {{ a.asset_name }}</option>{% endfor %}
+          </select>
+          <button class="btn btn-sm btn-primary w-100">Add to watchlist</button>
+        </form>
+      </div></div>
+  </div>
+</div>
+{% endblock %}
