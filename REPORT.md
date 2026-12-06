@@ -3,9 +3,8 @@
 **CSCI 3443 Database Systems, Fall 2026, Trinity University. Final Project Report (Stage 4)**
 
 **Group:** QueryCapital
-**Members:** _[Name 1 — email]_, _[Name 2 — email]_, _[Name 3 — email]_
-
-> Fill in the bracketed items (names, labor division, personal experiences) before you submit. Converting this Markdown to PDF or Word (for example `pandoc REPORT.md -o REPORT.docx`) and adding the screenshots listed in §3.6.1 gives a document of about 10 pages.
+**Members:** Rudra, Garrett, Ahmet
+**Source code, data and setup instructions:** https://github.com/RudraVashi/Query-Capital
 
 ---
 
@@ -72,7 +71,70 @@ USERS ||──o{ PORTFOLIOS ||──o{ HOLDINGS }o──|| ASSETS
 - An **Asset** appears in many Holdings, Transactions and Watchlist entries (each 1:N).
 - Holdings and Watchlist are effectively **associative entities** that resolve the M:N relationships Portfolio–Asset and User–Asset. Each has a UNIQUE pair key.
 
-_(Insert the ER diagram approved in Stage 2 here.)_
+```mermaid
+erDiagram
+    USERS ||--o{ PORTFOLIOS : owns
+    USERS ||--o{ WATCHLIST : keeps
+    PORTFOLIOS ||--o{ HOLDINGS : contains
+    PORTFOLIOS ||--o{ TRANSACTIONS : records
+    PORTFOLIOS ||--o{ TARGET_ALLOCATIONS : "aims for"
+    ASSETS ||--o{ HOLDINGS : "held as"
+    ASSETS ||--o{ TRANSACTIONS : "traded in"
+    ASSETS ||--o{ WATCHLIST : "watched in"
+
+    USERS {
+        int user_id PK
+        varchar username UK
+        varchar email UK
+        varchar password_hash
+        timestamp created_at
+    }
+    PORTFOLIOS {
+        int portfolio_id PK
+        int user_id FK
+        varchar portfolio_name
+        varchar account_type
+        timestamp created_at
+    }
+    ASSETS {
+        int asset_id PK
+        varchar ticker UK
+        varchar asset_name
+        varchar sector
+        varchar asset_type
+        decimal current_price
+    }
+    HOLDINGS {
+        int holding_id PK
+        int portfolio_id FK
+        int asset_id FK
+        decimal quantity
+        decimal avg_cost_basis
+    }
+    TRANSACTIONS {
+        int transaction_id PK
+        int portfolio_id FK
+        int asset_id FK
+        varchar transaction_type
+        decimal quantity
+        decimal price_per_unit
+        date transaction_date
+    }
+    WATCHLIST {
+        int watchlist_id PK
+        int user_id FK
+        int asset_id FK
+        timestamp added_at
+    }
+    TARGET_ALLOCATIONS {
+        int allocation_id PK
+        int portfolio_id FK
+        varchar sector
+        decimal target_percentage
+        decimal drift_threshold
+    }
+```
+*Figure 1. ER diagram (GitHub renders this Mermaid block as a diagram).*
 
 ### 2.2 Relational schema
 Primary keys are **bold**, foreign keys are *italic*.
@@ -98,7 +160,7 @@ Primary keys are **bold**, foreign keys are *italic*.
 
 In every relation, the left side of each FD is a candidate key, so the schema is in **BCNF**.
 
-`sector` is stored as an attribute of `assets` rather than as its own table. It has no attributes of its own, and keeping it denormalized simplifies the drift GROUP BY. A `sectors` lookup table is a natural future extension (§5.3).
+`sector` is stored as an attribute of `assets` rather than as its own table. It has no attributes of its own, and keeping it denormalized simplifies the drift GROUP BY. A `sectors` lookup table is a natural future extension (§4.3).
 
 `holdings` is **derived data**: it can be recomputed from `transactions`. We store it anyway (controlled redundancy) because nearly every page reads current positions. The trigger in §2.5 guarantees that it stays consistent.
 
@@ -241,27 +303,58 @@ The Drift Advisor visualizes each sector as a bar with:
 A "How it works" panel shows the exact SQL used.
 
 ### 3.6 Testing
-A scripted test drives the Flask test client through:
+`tests/smoke_test.py` reseeds the database and drives the Flask test client through:
 - every page;
 - every portfolio in all three advisor modes;
 - each insert, update and delete path;
 - every constraint-violation path: duplicate username, oversell, dividend on a position not held, targets not summing to 100, duplicate watch.
 
-It also checks that executing a rebalance brings "sectors out of band" to 0. Running `seed.py` again gives a clean, deterministic state for the demo.
+It also asserts the trigger's arithmetic (10 shares at $150 plus 10 at $200 give an average cost of $175.00), that holdings are recomputed after a transaction is edited or deleted, and that executing a rebalance brings "sectors out of band" to 0. All 28 checks pass. Running `seed.py` again restores a clean, deterministic state for the demo.
 
-### 3.6.1 Screenshots to include
-_(Add these to the final PDF:)_ Dashboard · Portfolio detail · Transactions with filters · Target allocation editor · Drift Advisor in full mode · Drift Advisor in cash mode · SQL Showcase.
+### 3.7 Screenshots
+All screenshots use the seeded demo data.
+
+![Dashboard](docs/screenshots/01-dashboard.png)
+*Figure 2. Dashboard for alice_chen: totals across portfolios, drift status per portfolio, recent activity and sector exposure.*
+
+![Portfolio detail](docs/screenshots/02-portfolio-detail.png)
+*Figure 3. Portfolio detail, the multi-table join Portfolios ⋈ Holdings ⋈ Assets, with cost basis, market value, gain/loss and weight.*
+
+![Transactions filtered](docs/screenshots/03-transactions-filtered.png)
+*Figure 4. Transaction history filtered by type (dividend) and date range, with the insert form on the right.*
+
+![Asset search](docs/screenshots/04-asset-search.png)
+*Figure 5. Asset search: "bank" matches asset names through ILIKE; prices can be updated inline.*
+
+![Oversell rejected](docs/screenshots/10-oversell-rejected.png)
+*Figure 6. The ledger trigger rejects selling 100 MSFT when only 47 are held. The message comes from PL/pgSQL, not from Python.*
+
+![Target allocations](docs/screenshots/05-target-allocations.png)
+*Figure 7. Target allocation editor. All changes are saved in one transaction and rolled back unless the targets total 100 %.*
+
+![Drift Advisor, full rebalance](docs/screenshots/06-drift-full.png)
+*Figure 8. Drift Advisor in full-rebalance mode for Growth Engine: drift score 18.71 % → 0.11 %, with tax-aware sells and share-level buys.*
+
+![Drift Advisor, invest new cash](docs/screenshots/07-drift-cash.png)
+*Figure 9. Invest-new-cash mode for Dividend Machine: $10,000 is split across underweight sectors in proportion to their shortfall, with no sells.*
+
+![Drift Advisor, watchlist buys](docs/screenshots/08-drift-watchlist.png)
+*Figure 10. diego_ramirez holds no Fixed Income, so the advisor buys TIP and TLT from his watchlist.*
+
+![SQL Showcase](docs/screenshots/09-sql-showcase.png)
+*Figure 11. SQL Showcase: each analytical query is shown next to its live result.*
 
 ---
 
 ## 4. Experiences
 
 ### 4.1 What we learned
-_[Personalize this section.]_ Suggested points:
-- **Derived data needs an owner.** Our first design let the application update holdings directly when a transaction was added. Deleting or editing an old transaction then left holdings wrong. Moving the logic into a trigger made the database guarantee consistency for every client.
-- **FULL OUTER JOIN is the right join for "compare two sets".** An inner join silently dropped sectors that were held without a target, which are exactly the sectors that are most overweight.
-- **Window functions remove round trips.** Portfolio totals, weights, running dividend totals and candidate ranking each became one query instead of a query per row.
-- **Transactions are a UX feature.** Validating "targets sum to 100 %" and executing a multi-trade rebalance both rely on all-or-nothing semantics.
+- **Derived data needs an owner** (Rudra). Our first design let the application update holdings directly when a transaction was added. Deleting or editing an old transaction then left holdings wrong. Moving the logic into a trigger made the database guarantee consistency for every client, including someone typing SQL into `psql`.
+- **Constraints belong in the database, not only in forms** (Rudra). CHECK, UNIQUE and foreign-key constraints caught bad input that our forms did not anticipate, and translating their error codes into readable messages was less work than duplicating every rule in Python.
+- **Parameterized SQL without an ORM** (Garrett). Writing every statement by hand made us think about exactly which joins each page needs. Building optional filters safely meant binding every value as a parameter and whitelisting the few things that cannot be parameters, such as `ORDER BY` columns.
+- **Window functions remove round trips** (Garrett). Portfolio totals, weights, running dividend totals and candidate ranking each became one query instead of a query per row.
+- **FULL OUTER JOIN is the right join for "compare two sets"** (Ahmet). An inner join silently dropped sectors that were held without a target, which are exactly the sectors that are most overweight.
+- **Transactions are a user-facing feature** (Ahmet). Validating "targets sum to 100 %" and executing a multi-trade rebalance both rely on all-or-nothing semantics; a half-executed rebalance would be worse than none.
 
 ### 4.2 Hard problems and how we solved them
 - **Rounding drift:** whole-share rounding means a "perfect" plan is not exactly perfect. We re-project the allocation after rounding and display the real resulting drift. Cash mode floors units so it never overspends.
@@ -280,13 +373,15 @@ _[Personalize this section.]_ Suggested points:
 ---
 
 ## 5. Labor Division
-_[Edit to match what each member did.]_
+The work was split evenly into three parts: the database layer, the web application, and the advanced function. Each member also wrote the report sections for their part and presents that part of the demo.
 
-| Member | Responsibilities |
-|---|---|
-| _[Name 1]_ | Schema, constraints, trigger, views, seed data |
-| _[Name 2]_ | Flask routes and CRUD pages, search and filters, SQL Showcase |
-| _[Name 3]_ | Drift Advisor algorithm and UI, testing, report and demo |
+| Member | Code | Report sections | Demo segment |
+|---|---|---|---|
+| **Rudra** | `schema.sql` (7 tables, constraints, indexes), the `recompute_holding` trigger, the `v_holding_values` and `v_sector_allocation` views, `seed.py` (asset universe, strategy-based transaction generator) | §2 Database Design, §3.2 Data | Intro, inserts, and the constraint/trigger demo (≈ 5 min) |
+| **Garrett** | Flask application structure and database helpers, CRUD routes and templates for users, portfolios, holdings, transactions, assets and the watchlist, search and filters, the SQL Showcase queries, UI styling | §3.1 Platform, §3.3 Application logic, §3.5 Web interface | Search, multi-table join, interesting queries, updates and deletes (≈ 5 min) |
+| **Ahmet** | Drift Advisor: sector planning in three modes, candidate-ranking query, tax-aware sell and watchlist-aware buy selection, projection and atomic execution, `drift.html` visualization, target allocation editor, `tests/smoke_test.py` | §1 Introduction, §3.4 Advanced function, §3.6 Testing, §4 Experiences | Drift Advisor (≈ 5 min) |
+
+**Shared work:** all three members designed the ER model and relational schema together in Stages 2–3, reviewed each other's code, and edited the final report.
 
 ---
 

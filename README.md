@@ -82,8 +82,10 @@ querycapital/
 │   └── users.html         User create / edit / delete
 ├── static/style.css
 ├── static/vendor/         Bootstrap 5.3.3 + Bootstrap Icons (offline)
+├── tests/smoke_test.py    End-to-end test (reseeds the DB; 28 checks)
+├── docs/screenshots/      Screenshots used in the report
 ├── DEMO_SCRIPT.md         15-minute demo walkthrough
-└── REPORT.md              Final report draft
+└── REPORT.md              Final report
 ```
 
 ---
